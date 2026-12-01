@@ -53,6 +53,11 @@ export const nativeMenuItems = [
             scope: 'global',
           },
           {
+            title: 'Administrative Units',
+            path: '/identity/administration/administrative-units',
+            permissions: ['Identity.Role.*'],
+          },
+          {
             title: 'Devices',
             path: '/identity/administration/devices',
             permissions: ['Identity.Device.*'],
@@ -75,6 +80,11 @@ export const nativeMenuItems = [
           {
             title: 'Vacation Mode',
             path: '/identity/administration/vacation-mode',
+            permissions: ['Identity.User.*'],
+          },
+          {
+            title: 'Onboarding Wizard',
+            path: '/identity/administration/onboarding-wizard',
             permissions: ['Identity.User.*'],
           },
           {
@@ -150,7 +160,8 @@ export const nativeMenuItems = [
     items: [
       {
         title: 'Administration',
-        permissions: ['Tenant.Administration.*'],
+        // Tenant.Directory keeps CSP License Management visible to roles that could open it under Reports.
+        permissions: ['Tenant.Administration.*', 'Tenant.Directory.*'],
         items: [
           {
             title: 'Tenants',
@@ -185,9 +196,19 @@ export const nativeMenuItems = [
             permissions: ['Tenant.Application.*'],
           },
           {
+            title: 'NHI Compromise',
+            path: '/tenant/administration/nhi',
+            permissions: ['Tenant.Application.*'],
+          },
+          {
             title: 'Authentication Methods',
             path: '/tenant/administration/authentication-methods',
-            permissions: ['Tenant.Config.*'],
+            permissions: ['Tenant.Administration.*'],
+          },
+          {
+            title: 'Cross-Tenant Access',
+            path: '/tenant/administration/cross-tenant-access',
+            permissions: ['Tenant.Administration.*'],
           },
           {
             title: 'Partner Relationships',
@@ -200,11 +221,14 @@ export const nativeMenuItems = [
             permissions: ['Tenant.Administration.*'],
           },
           {
+            title: 'CSP License Management',
+            path: '/tenant/administration/csp-license-management',
+            permissions: ['Tenant.Directory.*'],
+          },
+          {
             title: "Service Health",
             path: "/tenant/administration/service-health",
             permissions: ["Tenant.Administration.*"],
-            // No docs page yet; the help link lands on the section until one is written.
-            docsPath: "tenant/administration",
           },
         ],
       },
@@ -263,6 +287,27 @@ export const nativeMenuItems = [
         ],
       },
       {
+        title: 'Global Secure Access',
+        permissions: ['Tenant.GlobalSecureAccess.*'],
+        items: [
+          {
+            title: 'Filtering Policies',
+            path: '/tenant/gsa/filtering-policies',
+            permissions: ['Tenant.GlobalSecureAccess.*'],
+          },
+          {
+            title: 'Security Profiles',
+            path: '/tenant/gsa/security-profiles',
+            permissions: ['Tenant.GlobalSecureAccess.*'],
+          },
+          {
+            title: 'Traffic Forwarding',
+            path: '/tenant/gsa/traffic-forwarding',
+            permissions: ['Tenant.GlobalSecureAccess.*'],
+          },
+        ],
+      },
+      {
         title: 'Reports',
         permissions: [
           'Tenant.Administration.*',
@@ -274,11 +319,6 @@ export const nativeMenuItems = [
             title: 'Licence Report',
             path: '/tenant/reports/list-licenses',
             permissions: ['Tenant.Administration.*'],
-          },
-          {
-            title: 'Sherweb Licence Report',
-            path: '/tenant/reports/list-csp-licenses',
-            permissions: ['Tenant.Directory.*'],
           },
           {
             title: 'Consented Applications',
@@ -293,6 +333,11 @@ export const nativeMenuItems = [
           {
             title: 'Custom Test Report',
             path: '/tenant/reports/custom-test-report',
+            permissions: ['Tenant.Reports.*'],
+          },
+          {
+            title: 'Cyber Insurance Report',
+            path: '/tenant/reports/cyber-insurance',
             permissions: ['Tenant.Reports.*'],
           },
         ],
@@ -351,12 +396,22 @@ export const nativeMenuItems = [
       },
       {
         title: 'Defender',
-        permissions: ['Security.Alert.*'],
+        permissions: ['Security.Alert.*', 'Security.Defender.*'],
         items: [
           {
             title: 'Defender Status',
             path: '/security/defender/list-defender',
             permissions: ['Security.Alert.*'],
+          },
+          {
+            title: 'Defender Devices',
+            path: '/security/defender/devices',
+            permissions: ['Security.Defender.*'],
+          },
+          {
+            title: 'Defender Indicators',
+            path: '/security/defender/indicators',
+            permissions: ['Security.Defender.*'],
           },
           {
             title: 'Defender Deployment',
@@ -583,6 +638,17 @@ export const nativeMenuItems = [
             permissions: ['Endpoint.Autopilot.*'],
           },
           {
+            title: 'Enrollment Restrictions',
+            path: '/endpoint/autopilot/enrollment-restrictions',
+            permissions: ['Endpoint.Autopilot.*'],
+          },
+          {
+            title: 'Enrollment Restriction Templates',
+            path: '/endpoint/autopilot/enrollment-restriction-templates',
+            permissions: ['Endpoint.Autopilot.*'],
+            scope: 'global',
+          },
+          {
             title: 'Status Pages',
             path: '/endpoint/autopilot/list-status-pages',
             permissions: ['Endpoint.Autopilot.*'],
@@ -600,6 +666,12 @@ export const nativeMenuItems = [
             permissions: ['Endpoint.Device.*'],
           },
           {
+            title: 'Non-Compliant Devices',
+            path: '/endpoint/MEM/non-compliant-devices',
+            docsPath: 'endpoint/mem/non-compliant-devices',
+            permissions: ['Endpoint.MEM.*'],
+          },
+          {
             title: 'BitLocker Key Search',
             path: '/endpoint/MEM/bitlocker-search',
             docsPath: 'endpoint/mem/bitlocker-search',
@@ -615,6 +687,18 @@ export const nativeMenuItems = [
             title: 'Compliance Policies',
             path: '/endpoint/MEM/list-compliance-policies',
             docsPath: 'endpoint/mem/list-compliance-policies',
+            permissions: ['Endpoint.MEM.*'],
+          },
+          {
+            title: 'Setting Search',
+            path: '/endpoint/MEM/setting-search',
+            docsPath: 'endpoint/mem/setting-search',
+            permissions: ['Endpoint.MEM.*'],
+          },
+          {
+            title: 'Policy Failures',
+            path: '/endpoint/MEM/policy-failures',
+            docsPath: 'endpoint/mem/policy-failures',
             permissions: ['Endpoint.MEM.*'],
           },
           {
@@ -716,12 +800,18 @@ export const nativeMenuItems = [
       'Teams.Group.*',
       'Teams.Activity.*',
       'Teams.Voice.*',
+      'Identity.OneDrive.*',
     ],
     items: [
       {
         title: 'OneDrive',
         path: '/teams-share/onedrive',
         permissions: ['Sharepoint.Site.*'],
+      },
+      {
+        title: 'OneDrive Copies',
+        path: '/teams-share/onedrive-copies',
+        permissions: ['Identity.OneDrive.*'],
       },
       {
         title: 'SharePoint',
@@ -769,8 +859,18 @@ export const nativeMenuItems = [
             permissions: ['Sharepoint.Site.*'],
           },
           {
+            title: 'Storage Report',
+            path: '/teams-share/reports/storage-report',
+            permissions: ['Sharepoint.Site.*'],
+          },
+          {
             title: 'Permissions Report',
             path: '/teams-share/reports/permissions-report',
+            permissions: ['Sharepoint.Site.*'],
+          },
+          {
+            title: 'Access Reports',
+            path: '/teams-share/reports/access-reports',
             permissions: ['Sharepoint.Site.*'],
           },
           {
@@ -864,6 +964,11 @@ export const nativeMenuItems = [
             title: 'Retention Policies & Tags',
             path: '/email/administration/exchange-retention/policies',
             permissions: ['Exchange.RetentionPolicies.*'],
+          },
+          {
+            title: 'App Mailbox Access',
+            path: '/email/administration/app-mailbox-access/roles',
+            permissions: ['Tenant.Application.*'],
           },
         ],
       },
@@ -1082,6 +1187,19 @@ export const nativeMenuItems = [
             docsPath: 'tools/tenant-tools/geoiplookup',
             permissions: ['CIPP.IPDatabase.*'],
             scope: 'global',
+          },
+          {
+            title: 'Compare CA Policies',
+            path: '/tenant/tools/compare-ca-policies',
+            docsPath: 'tools/tenant-tools/compare-ca-policies',
+            permissions: ['Tenant.ConditionalAccess.*'],
+            scope: 'global',
+          },
+          {
+            title: 'Domain Migration',
+            path: '/tenant/tools/domain-migration',
+            docsPath: 'tools/tenant-tools/domain-migration',
+            permissions: ['Tenant.DomainMigration.*'],
           },
         ],
       },

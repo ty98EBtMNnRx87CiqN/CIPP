@@ -22,10 +22,31 @@ import {
   mergeSettingInstance,
 } from '../utils/intune-setting-builder'
 
+// Generated from the vendored Graph metadata by build/tools/Update-IntuneGraphSchema.ps1. Fetched once
+// per page load; a failed fetch is dropped so the next editor opened tries again.
+let graphSchemaRequest = null
+const loadGraphSchema = () => {
+  graphSchemaRequest ??= fetch('/intune-graph-schema.json')
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return response.json()
+    })
+    .catch((error) => {
+      graphSchemaRequest = null
+      throw error
+    })
+  return graphSchemaRequest
+}
+
 // Shared by the add and edit screens so both produce identical JSON. Values live in form state,
 // addressed by position in the leaf list; structure lives in the policy object. Adding or removing a
 // setting shifts every later field, so each structural change folds the form values in first.
-export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
+export const useIntunePolicyEditor = ({
+  policy,
+  setPolicy,
+  formControl,
+  templateType,
+}) => {
   // Structural edits change no field (and the rebuild resets the form), so pages use this to enable Submit.
   const [structureRevision, setStructureRevision] = useState(0)
   const noteStructuralChange = useCallback(
@@ -50,17 +71,75 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
   // configuration is a fixed set of properties, so there is nothing there to add.
   const supportsStructuralEdits = Array.isArray(policy?.settings)
 
+  // Settings in a template-based policy carry template references; the ids ship in public/intune-templates.
+  const templateId = policy?.templateReference?.templateId
+  const [templateSettings, setTemplateSettings] = useState(null)
+  useEffect(() => {
+    setTemplateSettings(null)
+    if (!templateId) return undefined
+    let cancelled = false
+    fetch(`/intune-templates/${encodeURIComponent(templateId)}.json`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((template) => {
+        if (cancelled || !template) return
+        setTemplateSettings(
+          new Map(
+            (template.settingTemplates ?? []).map(
+              ({ settingInstanceTemplate }) => [
+                settingInstanceTemplate.settingDefinitionId,
+                settingInstanceTemplate,
+              ]
+            )
+          )
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [templateId])
+
+  // Classic policies are typed from the Graph schema; settings catalog policies by their definitions.
+  const needsSchema = Boolean(policy) && !isAdminTemplate && !isSettingTree
+  const [graphSchema, setGraphSchema] = useState(null)
+  const [schemaError, setSchemaError] = useState(false)
+  useEffect(() => {
+    if (!needsSchema || graphSchema) return undefined
+    let cancelled = false
+    loadGraphSchema()
+      .then((schema) => {
+        if (!cancelled) setGraphSchema(schema)
+      })
+      .catch(() => {
+        if (!cancelled) setSchemaError(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsSchema, graphSchema])
+  const schemaLoading = needsSchema && !graphSchema && !schemaError
+  const rootType = graphSchema?.templateTypes?.[templateType] ?? null
+
   const leaves = useMemo(() => {
-    if (!policy || isAdminTemplate || definitionsLoading) return []
+    if (!policy || isAdminTemplate || definitionsLoading || schemaLoading)
+      return []
     return isSettingTree
       ? buildIntuneSettingLeaves(policy, getDefinition)
-      : buildIntunePropertyLeaves(policy, getCippTranslation)
+      : buildIntunePropertyLeaves(
+          policy,
+          getCippTranslation,
+          graphSchema,
+          rootType
+        )
   }, [
     policy,
     getDefinition,
     isAdminTemplate,
     isSettingTree,
     definitionsLoading,
+    schemaLoading,
+    graphSchema,
+    rootType,
   ])
 
   const foldValuesIntoPolicy = useCallback(() => {
@@ -75,15 +154,38 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
   // A setting already in the policy is only revisited to reach something beneath it (`wanted`).
   const addSetting = useCallback(
     (definition, childDefinitionsById = {}, wanted = new Set()) => {
-      const setting = buildSetting(definition, childDefinitionsById, wanted)
-      if (!setting) return false
-
       const folded = foldValuesIntoPolicy()
       const settings = folded.settings ?? []
       const index = settings.findIndex(
         (entry) => entry?.settingInstance?.settingDefinitionId === definition.id
       )
       if (index !== -1 && wanted.size === 0) return false
+
+      // Options already chosen beneath this setting are kept when they also lead to what was asked for.
+      const chosen = new Set(wanted)
+      JSON.stringify(settings[index] ?? null, (key, value) => {
+        if (key === 'choiceSettingValue' && value?.value)
+          chosen.add(value.value)
+        return value
+      })
+      const setting = buildSetting(definition, childDefinitionsById, chosen)
+      if (!setting) return false
+
+      const template = templateSettings?.get(definition.id)
+      if (template) {
+        setting.settingInstance.settingInstanceTemplateReference = {
+          settingInstanceTemplateId: template.settingInstanceTemplateId,
+        }
+        const valueTemplateId =
+          template.choiceSettingValueTemplate?.settingValueTemplateId
+        if (valueTemplateId && setting.settingInstance.choiceSettingValue) {
+          setting.settingInstance.choiceSettingValue.settingValueTemplateReference =
+            {
+              settingValueTemplateId: valueTemplateId,
+              useTemplateDefault: false,
+            }
+        }
+      }
 
       setPolicy({
         ...folded,
@@ -105,7 +207,7 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
       noteStructuralChange()
       return true
     },
-    [foldValuesIntoPolicy, setPolicy, noteStructuralChange]
+    [foldValuesIntoPolicy, setPolicy, noteStructuralChange, templateSettings]
   )
 
   // Intune swaps the settings nested under a choice when its option changes, so this does too.
@@ -126,10 +228,26 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
         return
 
       const pinned = { ...definition, defaultOptionId: optionId }
-      fetchIntuneDescendants(pinned).then((byId) => {
+      // Optional settings already set beneath the old option stay when the new one offers them too.
+      const offered = new Set(
+        (
+          definition.options.find((option) => option.id === optionId)
+            ?.dependedOnBy ?? []
+        ).map((link) => link?.dependedOnBy)
+      )
+      const instance = leaf.path
+        .slice(0, -2)
+        .reduce((node, key) => node?.[key], policy)
+      const wanted = new Set([
+        optionId,
+        ...(instance?.choiceSettingValue?.children ?? [])
+          .map((child) => child?.settingDefinitionId)
+          .filter((id) => offered.has(id)),
+      ])
+      fetchIntuneDescendants(pinned, wanted).then((byId) => {
         // The policy moved on while the definitions loaded; this leaf's position may no longer be its own.
         if (leavesRef.current !== leaves) return
-        const built = buildSettingInstance(pinned, byId)
+        const built = buildSettingInstance(pinned, byId, wanted)
         if (!built) return
         const folded = foldValuesIntoPolicy()
         const path = leaf.path.slice(0, -2)
@@ -157,6 +275,7 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
     supportsStructuralEdits,
     formControl,
     leaves,
+    policy,
     getDefinition,
     foldValuesIntoPolicy,
     setPolicy,
@@ -260,8 +379,8 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
   return {
     structureRevision,
     getDefinition,
-    definitionsLoading,
-    definitionsError,
+    definitionsLoading: definitionsLoading || schemaLoading,
+    definitionsError: definitionsError || schemaError,
     leaves,
     isAdminTemplate,
     isSettingTree,
@@ -271,5 +390,6 @@ export const useIntunePolicyEditor = ({ policy, setPolicy, formControl }) => {
     removeSetting,
     addGroupRow,
     removeGroupRow,
+    templateSettings,
   }
 }

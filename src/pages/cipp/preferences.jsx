@@ -442,6 +442,16 @@ const Page = () => {
                             />
                           ),
                         },
+                        {
+                          label: "Show tenant names instead of domains in tables",
+                          value: (
+                            <CippFormComponent
+                              type="switch"
+                              name="showTenantNames"
+                              formControl={formcontrol}
+                            />
+                          ),
+                        },
                       ]}
                     />
                     <CippPropertyListCard
@@ -490,6 +500,16 @@ const Page = () => {
                             <CippFormComponent
                               type="switch"
                               name="compactNav"
+                              formControl={formcontrol}
+                            />
+                          ),
+                        },
+                        {
+                          label: "Show Recent Tenants in Tenant Selector",
+                          value: (
+                            <CippFormComponent
+                              type="switch"
+                              name="showRecentTenants"
                               formControl={formcontrol}
                             />
                           ),
@@ -547,6 +567,6 @@ const Page = () => {
   );
 };
 
-Page.getLayout = (page) => <DashboardLayout>{page}</DashboardLayout>;
+Page.getLayout = (page) => <DashboardLayout usesTenant={false}>{page}</DashboardLayout>;
 
 export default Page;

@@ -5,6 +5,7 @@ import { showToast } from "../store/toasts";
 import { getCippError } from "../utils/get-cipp-error";
 import { buildVersionedHeaders } from "../utils/cippVersion";
 import { impersonationCacheParams } from "../utils/impersonation";
+import { isMultiTenantScope } from "../utils/tenant-selection";
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wildcardToRegExp = (pattern) =>
@@ -262,7 +263,11 @@ export function ApiPostCall({ relatedQueryKeys, onResult }) {
         }
         return results;
       } else {
-        const response = await axios.post(url, data, { headers: await buildVersionedHeaders() });
+        // A Blob body (raw file block) is sent as its own type, not the JSON default.
+        const headers = await buildVersionedHeaders(
+          data instanceof Blob ? { "Content-Type": data.type || "application/octet-stream" } : {},
+        );
+        const response = await axios.post(url, data, { headers });
         if (onResult) {
           onResult(response.data); // Emit each result as it arrives
         }
@@ -377,7 +382,7 @@ export function ApiGetCallWithPagination({
       if (
         data?.noPagination ||
         data?.manualPagination === false ||
-        (data?.tenantFilter === "AllTenants" && data?.manualPagination !== true)
+        (isMultiTenantScope(data) && data?.manualPagination !== true)
       ) {
         return undefined;
       }

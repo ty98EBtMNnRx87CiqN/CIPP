@@ -100,7 +100,7 @@ export const CippWizardVacationActions = (props) => {
     data: {
       Endpoint: 'contacts',
       tenantFilter: tenantDomain,
-      $select: 'displayName,mail,mailNickname',
+      $select: 'id,displayName,mail,mailNickname',
       $top: 999,
     },
     queryKey: `VacationForwardingContacts-${tenantDomain}`,
@@ -113,7 +113,7 @@ export const CippWizardVacationActions = (props) => {
       label: `${user.displayName} (${user.userPrincipalName}) - User`,
     })) || []),
     ...((forwardingContacts.data?.Results || []).map((contact) => ({
-      value: contact.mail || contact.emailAddress,
+      value: contact.id || contact.mail || contact.emailAddress,
       label: `${contact.displayName} (${contact.mail || contact.emailAddress}) - Contact`,
     })) || []),
   ]
@@ -302,6 +302,7 @@ export const CippWizardVacationActions = (props) => {
                         : null
                     }
                     multiple={true}
+                    sortOptions={true}
                     formControl={formControl}
                     validators={{
                       validate: (option) => {
@@ -371,6 +372,44 @@ export const CippWizardVacationActions = (props) => {
                         },
                       }}
                       required={true}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <CippFormComponent
+                      type="autoComplete"
+                      label={
+                        tenantDomain
+                          ? `Also allow sign-ins from existing named locations in ${tenantDomain} (optional)`
+                          : 'Select a tenant first'
+                      }
+                      name="travelExistingLocations"
+                      multiple={true}
+                      creatable={false}
+                      api={
+                        tenantDomain
+                          ? {
+                              queryKey: `ListNamedLocations-${tenantDomain}`,
+                              url: '/api/ListNamedLocations',
+                              data: { tenantFilter: tenantDomain },
+                              labelField: (option) =>
+                                option.rangeOrLocation
+                                  ? `${option.displayName} (${option.rangeOrLocation})`
+                                  : option.displayName,
+                              valueField: 'id',
+                              showRefresh: true,
+                            }
+                          : null
+                      }
+                      formControl={formControl}
+                      disabled={!tenantDomain}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <CippFormComponent
+                      type="switch"
+                      label="Also allow sign-ins from all trusted locations"
+                      name="travelAllowTrusted"
+                      formControl={formControl}
                     />
                   </Grid>
                 </CippFormCondition>

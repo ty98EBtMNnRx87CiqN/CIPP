@@ -21,6 +21,13 @@ const Page = () => {
 
   const actions = [
     {
+      label: "View Team",
+      link: "/identity/administration/groups/group/team?groupId=[id]",
+      multiPost: false,
+      color: "info",
+      icon: <CippIcons.EyeIcon />,
+    },
+    {
       label: "Edit Group",
       link: "/identity/administration/groups/edit?groupId=[id]&groupType=Microsoft 365",
       pinned: true,
@@ -76,6 +83,6 @@ const Page = () => {
   );
 };
 
-Page.getLayout = (page) => <DashboardLayout allTenantsSupport={true}>{page}</DashboardLayout>;
+Page.getLayout = (page) => <DashboardLayout tenantGroupSupport={true} allTenantsSupport={true}>{page}</DashboardLayout>;
 
 export default Page;

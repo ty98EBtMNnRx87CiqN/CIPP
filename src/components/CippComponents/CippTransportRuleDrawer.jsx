@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback, cloneElement } from "react";
 import { CippIcons } from "../../utils/icon-registry";
-import { Button, Divider, Typography, Alert, Box } from "@mui/material";
+import { Button, Divider, Typography, Alert, Box, Stack } from "@mui/material";
 import { Grid } from "@mui/system";
 import { useForm, useWatch } from "react-hook-form";
 import { CippOffCanvas } from "./CippOffCanvas";
 import CippFormComponent from "./CippFormComponent";
-import { CippFormDomainSelector } from "./CippFormDomainSelector";
 import { CippApiResults } from "./CippApiResults";
 import { useSettings } from "../../hooks/use-settings";
 import { ApiGetCall, ApiPostCall } from "../../api/ApiCall";
@@ -22,9 +21,16 @@ const COMMA_SEPARATED = new Set([
   "IncidentReportContent",
 ]);
 
+const DEPLOY_POSITIONS = [
+  { value: "last", label: "Deploy last" },
+  { value: "first", label: "Deploy first" },
+];
+
 // Turns the AddEditTransportRule payload into the New-TransportRule parameter set a template stores.
-const toTemplateParams = ({ tenantFilter, ruleId, Priority, State, Name, Comments, ...rest }) => {
+// "Deploy first" stores priority 0; "Deploy last" stores none, so new rules go last and existing rules keep their place.
+const toTemplateParams = ({ tenantFilter, ruleId, Priority, State, Name, Comments, ...rest }, deployFirst) => {
   const params = { name: Name, comments: Comments ?? "", Enabled: State === "Enabled" };
+  if (deployFirst) params.Priority = 0;
   Object.entries(rest).forEach(([key, value]) => {
     const list =
       typeof value === "string" && COMMA_SEPARATED.has(key.replace(/^ExceptIf/, ""))
@@ -89,6 +95,7 @@ export const CippTransportRuleDrawer = ({
       tenantFilter: currentTenant,
       Name: "",
       Priority: "",
+      DeployPosition: DEPLOY_POSITIONS[0],
       Comments: "",
       conditionType: [],
       actionType: [],
@@ -262,6 +269,7 @@ export const CippTransportRuleDrawer = ({
     const formData = {
       Name: rule.Name || "",
       Priority: rule.Priority ?? "",
+      DeployPosition: DEPLOY_POSITIONS[rule.Priority === 0 || rule.Priority === "0" ? 1 : 0],
       Comments: rule.Comments || "",
       Enabled: rule.State === undefined && rule.Enabled !== undefined ? rule.Enabled !== false : boolHelper(rule.State),
       Mode: rule.Mode ? { value: rule.Mode, label: rule.Mode } : { value: "Enforce", label: "Enforce" },
@@ -338,12 +346,12 @@ export const CippTransportRuleDrawer = ({
     if (rule.SetHeaderName) formData.SetHeaderName = rule.SetHeaderName;
     if (rule.SetHeaderValue) formData.SetHeaderValue = rule.SetHeaderValue;
     if (rule.ApplyHtmlDisclaimerText) formData.ApplyHtmlDisclaimerText = rule.ApplyHtmlDisclaimerText;
-    if (rule.ApplyHtmlDisclaimerLocation) {
-      formData.ApplyHtmlDisclaimerLocation = { value: rule.ApplyHtmlDisclaimerLocation, label: rule.ApplyHtmlDisclaimerLocation };
-    }
-    if (rule.ApplyHtmlDisclaimerFallbackAction) {
-      formData.ApplyHtmlDisclaimerFallbackAction = { value: rule.ApplyHtmlDisclaimerFallbackAction, label: rule.ApplyHtmlDisclaimerFallbackAction };
-    }
+    // Older templates saved these single-value fields as a list.
+    ["ApplyHtmlDisclaimerLocation", "ApplyHtmlDisclaimerFallbackAction"].forEach((field) => {
+      const stored = Array.isArray(rule[field]) ? rule[field][0] : rule[field];
+      const value = stored?.value ?? stored;
+      if (value) formData[field] = { value, label: value };
+    });
     if (rule.IncidentReportContent) {
       const incidentReportContentValues = Array.isArray(rule.IncidentReportContent)
         ? rule.IncidentReportContent
@@ -1006,24 +1014,33 @@ export const CippTransportRuleDrawer = ({
       case "RecipientDomainIs":
         return (
           <Grid size={12} key={conditionValue}>
-            {templateMode ? (
-              <CippFormComponent
-                type="autoComplete"
-                label={conditionLabel}
-                name={conditionValue}
-                formControl={formControl}
-                multiple={true}
-                options={[]}
-                {...tenantPicker()}
-              />
-            ) : (
-              <CippFormDomainSelector
-                fullWidth
-                label={conditionLabel}
-                name={conditionValue}
-                formControl={formControl}
-              />
-            )}
+            <CippFormComponent
+              type="autoComplete"
+              label={conditionLabel}
+              name={conditionValue}
+              formControl={formControl}
+              multiple={true}
+              creatable={true}
+              options={[]}
+              placeholder="Select or type a domain (e.g., contoso.com)"
+              {...tenantPicker({
+                url: "/api/ListGraphRequest",
+                queryKey: `Domains-TransportRules-${currentTenant}`,
+                data: {
+                  Endpoint: "domains",
+                  tenantFilter: currentTenant,
+                  $select: "id,isVerified,isDefault",
+                  $top: 99,
+                },
+                labelField: "id",
+                valueField: "id",
+                dataKey: "Results",
+                dataFilter: (domains) =>
+                  domains
+                    .filter((domain) => domain.rawData?.isVerified)
+                    .sort((a, b) => Number(Boolean(b.rawData?.isDefault)) - Number(Boolean(a.rawData?.isDefault))),
+              })}
+            />
           </Grid>
         );
 
@@ -1205,6 +1222,7 @@ export const CippTransportRuleDrawer = ({
               label={actionLabel}
               name={actionValue}
               formControl={formControl}
+              multiple={false}
               options={[
                 { value: "-1", label: "-1 (Bypass spam filtering)" },
                 ...Array.from({ length: 10 }, (_, i) => ({
@@ -1304,6 +1322,7 @@ export const CippTransportRuleDrawer = ({
                   label="Disclaimer location"
                   name="ApplyHtmlDisclaimerLocation"
                   formControl={formControl}
+                  multiple={false}
                   options={[
                     { value: "Append", label: "Append (bottom)" },
                     { value: "Prepend", label: "Prepend (top)" },
@@ -1316,6 +1335,7 @@ export const CippTransportRuleDrawer = ({
                   label="Fallback action"
                   name="ApplyHtmlDisclaimerFallbackAction"
                   formControl={formControl}
+                  multiple={false}
                   options={[
                     { value: "Wrap", label: "Wrap message" },
                     { value: "Ignore", label: "Ignore and send" },
@@ -1415,7 +1435,9 @@ export const CippTransportRuleDrawer = ({
             ...(template?.GUID && { GUID: template.GUID }),
             name: apiData.Name,
             comments: apiData.Comments,
-            PowerShellCommand: JSON.stringify(toTemplateParams(apiData)),
+            PowerShellCommand: JSON.stringify(
+              toTemplateParams(apiData, (formData.DeployPosition?.value ?? formData.DeployPosition) === "first")
+            ),
           },
         },
         { onSuccess: handleCloseDrawer }
@@ -1476,22 +1498,26 @@ export const CippTransportRuleDrawer = ({
         onClose={handleCloseDrawer}
         size="xl"
         footer={
-          <div style={{ display: "flex", gap: "8px", justifyContent: "flex-start" }}>
-            <Button
-              variant="contained"
-              color="primary"
-              onClick={handleSubmit}
-            >
-              {submitRule.isLoading
-                ? isEditMode ? "Updating..." : "Creating..."
-                : templateMode
-                  ? isEditMode ? "Update Template" : "Create Template"
-                  : isEditMode ? "Update Rule" : "Create Rule"}
-            </Button>
-            <Button variant="outlined" onClick={handleCloseDrawer}>
-              Cancel
-            </Button>
-          </div>
+          <Stack spacing={2}>
+            <CippApiResults apiObject={submitRule} />
+            <div style={{ display: "flex", gap: "8px", justifyContent: "flex-start" }}>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleSubmit}
+                disabled={submitRule.isPending}
+              >
+                {submitRule.isPending
+                  ? isEditMode ? "Updating..." : "Creating..."
+                  : templateMode
+                    ? isEditMode ? "Update Template" : "Create Template"
+                    : isEditMode ? "Update Rule" : "Create Rule"}
+              </Button>
+              <Button variant="outlined" onClick={handleCloseDrawer}>
+                Cancel
+              </Button>
+            </div>
+          </Stack>
         }
       >
           <Grid container spacing={2}>
@@ -1515,18 +1541,28 @@ export const CippTransportRuleDrawer = ({
               />
             </Grid>
 
-            {!templateMode && (
-              <Grid size={{ xs: 12, md: 6 }}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              {templateMode ? (
+                <CippFormComponent
+                  type="autoComplete"
+                  label="Deploy Position"
+                  name="DeployPosition"
+                  multiple={false}
+                  creatable={false}
+                  formControl={formControl}
+                  options={DEPLOY_POSITIONS}
+                />
+              ) : (
                 <CippFormComponent
                   type="number"
                   label="Priority"
                   name="Priority"
                   required
                   formControl={formControl}
-                  placeholder="0 (lowest priority)"
+                  placeholder="0 (runs first)"
                 />
-              </Grid>
-            )}
+              )}
+            </Grid>
 
             <Grid size={12}>
               <CippFormComponent
@@ -1741,8 +1777,6 @@ export const CippTransportRuleDrawer = ({
                 formControl={formControl}
               />
             </Grid>
-
-            <CippApiResults apiObject={submitRule} />
           </Grid>
       </CippOffCanvas>
     </>

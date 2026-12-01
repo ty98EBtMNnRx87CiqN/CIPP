@@ -22,7 +22,9 @@
     "CIPPUsername": "String",
     "CIPPAddedKeyTypes": "String",
     "CIPPAddedKeys": "String",
-    "CIPPActor": "String"
+    "CIPPActor": "String",
+    "CIPPMicrosoftAppToMicrosoftApp": "String",
+    "CIPPMicrosoftApp": "String"
   },
   "Audit.Exchange": {
     "Id": "Combination GUID",

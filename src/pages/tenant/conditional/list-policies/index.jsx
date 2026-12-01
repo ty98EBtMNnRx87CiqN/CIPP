@@ -9,6 +9,7 @@ import { CippCAPolicyCoverageDrawer } from "../../../../components/CippComponent
 import { CippCAPolicyImpactDrawer } from "../../../../components/CippComponents/CippCAPolicyImpactDrawer";
 import { PermissionButton } from "../../../../utils/permissions";
 import { useSettings } from "../../../../hooks/use-settings.js";
+import { TEMPLATE_CAPTURE_FIELDS } from "../../../../components/CippComponents/CippIntunePolicyActions";
 
 // Page Component
 const Page = () => {
@@ -77,8 +78,48 @@ const Page = () => {
       },
       hideBulk: true,
       confirmText: `Are you sure you want to create a template based on "[displayName]"?`,
+      fields: TEMPLATE_CAPTURE_FIELDS,
       icon: <CippIcons.Book />,
       color: "info",
+    },
+    {
+      label: "Duplicate Policy",
+      type: "POST",
+      url: "/api/AddCAPolicyClone",
+      data: {
+        ID: "id",
+      },
+      multiPost: false,
+      hideBulk: true,
+      icon: <CippIcons.DocumentDuplicateIcon />,
+      color: "info",
+      fields: [
+        {
+          type: "textField",
+          name: "newDisplayName",
+          label: "New Display Name",
+          validators: { required: "Please enter a name for the duplicated policy" },
+        },
+        {
+          type: "autoComplete",
+          name: "state",
+          label: "State",
+          multiple: false,
+          creatable: false,
+          options: [
+            { label: "Disabled", value: "disabled" },
+            { label: "Report-only", value: "enabledForReportingButNotEnforced" },
+            { label: "Enabled", value: "enabled" },
+            { label: "Same as source", value: "sameAsSource" },
+          ],
+        },
+      ],
+      defaultvalues: (row) => ({
+        newDisplayName: row?.displayName ? `${row.displayName} - Copy` : "",
+        state: { label: "Disabled", value: "disabled" },
+      }),
+      confirmText:
+        "Enter a name for the duplicated policy. The name must not match any existing policy in the tenant.",
     },
     {
       label: "Change Display Name",
@@ -225,5 +266,5 @@ const Page = () => {
   );
 };
 
-Page.getLayout = (page) => <DashboardLayout allTenantsSupport={true}>{page}</DashboardLayout>;
+Page.getLayout = (page) => <DashboardLayout tenantGroupSupport={true} allTenantsSupport={true}>{page}</DashboardLayout>;
 export default Page;

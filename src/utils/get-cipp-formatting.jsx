@@ -111,6 +111,8 @@ const timeAgoArray = [
   'lastRemediated', // Baselines
   'deviationAt', // Baselines
   'deviationExpires', // Baselines
+  'overrideAt', // Baselines
+  'overrideExpires', // Baselines
   'enteredStageAt', // Baselines
   'LastRefresh',
   'createdDateTime',
@@ -140,6 +142,11 @@ const timeAgoArray = [
   'RecordedAt', // Container update history
   'directTenantAuthDate', // Direct tenant service account
   'ServiceAccountLastAuth', // Direct tenant service account
+  'firstSync', // Mailbox mobile devices
+  'lastSyncAttempt', // Mailbox mobile devices
+  'lastSuccessSync', // Mailbox mobile devices
+  'accountOnlyWipeRequestTime', // Mailbox mobile devices
+  'accountOnlyWipeAckTime', // Mailbox mobile devices
 ]
 
 const matchDateTime =
@@ -362,8 +369,10 @@ export const getCippFormatting = (
   if (
     cellName === 'prohibitSendReceiveQuotaInBytes' ||
     cellName === 'storageUsedInBytes' ||
+    cellName === 'fileStreamSizeInBytes' ||
     cellName === 'cleanupReclaimBytes' ||
     cellName === 'versionEstimateBytes' ||
+    cellName === 'packageSizeInBytes' ||
     cellName === 'ArchiveSize'
   ) {
     //convert bytes to GB
@@ -371,6 +380,7 @@ export const getCippFormatting = (
     if (bytes === null || bytes === undefined) {
       if (
         cellName === 'cleanupReclaimBytes' ||
+        cellName === 'packageSizeInBytes' ||
         cellName === 'versionEstimateBytes'
       ) {
         return isText ? '—' : formatCellText('—', isText)
@@ -509,6 +519,7 @@ export const getCippFormatting = (
   if (
     cellName === 'percentOfTenant' ||
     cellName === 'percentOfSite' ||
+    cellName === 'versionPercent' ||
     cellName === 'percentUsed'
   ) {
     if (data === undefined || data === null || data === '') {
@@ -582,15 +593,17 @@ export const getCippFormatting = (
     )
   }
 
-  if (cellName === 'ScoreExplanation') {
+  // Findings are {Check, Finding} objects and fall through to the table button; older results are one string.
+  if (cellName === 'ScoreExplanation' && (typeof data === 'string' || (Array.isArray(data) && !data.length))) {
+    const label = typeof data === 'string' ? data : 'No issues'
     return isText ? (
-      data
+      label
     ) : (
-      <Chip variant="outlined" label={data} size="small" color="info" />
+      <Chip variant="outlined" label={label} size="small" color="info" />
     )
   }
 
-  if (cellName === 'DMARCActionPolicy') {
+  if (cellName === 'DMARCActionPolicy' || cellName === 'DMARCSubdomainPolicy') {
     if (data === '') {
       data = 'No DMARC Action'
     }
@@ -826,7 +839,7 @@ export const getCippFormatting = (
   if (cellName === 'sourceTemplate') {
     // Baselines: which template's configuration is effective for this row
     if (isText) return data
-    const color = data === 'Tenant Override' ? 'success' : 'info'
+    const color = data === 'Tenant Override' ? 'warning' : 'info'
     return <Chip variant="outlined" label={data} size="small" color={color} />
   }
 
@@ -1175,6 +1188,18 @@ export const getCippFormatting = (
     ) : (
       <CippDataTableButton data={data} tableTitle="Assigned Groups" />
     )
+  }
+
+  // Template usage (Intune templates): one chip per baseline / standards template that
+  // references the template, instead of an opaque "N items" button (#1220).
+  if (
+    cellName === 'usage' &&
+    Array.isArray(data) &&
+    data.length > 0 &&
+    data.every((entry) => typeof entry?.label === 'string')
+  ) {
+    const labels = data.map((entry) => entry.label)
+    return isText ? labels.join(', ') : renderChipList(labels, 3)
   }
 
   // handle role members
